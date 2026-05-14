@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>画像ピクセル・縦横比チェッカー</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f5f0;
+    color: #222;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem 4rem;
+  }
+  .container { width: 100%; max-width: 560px; }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 1.5rem; color: #333; text-align: center; }
+
+  /* ドロップゾーン */
+  #drop-zone {
+    border: 2px dashed #bbb; border-radius: 12px; padding: 3rem 2rem;
+    text-align: center; cursor: pointer; background: #fff;
+    transition: background 0.2s, border-color 0.2s; margin-bottom: 1.5rem;
+  }
+  #drop-zone.dragover { background: #eef6ff; border-color: #4a90e2; }
+  #drop-zone p { font-size: 15px; color: #666; margin-bottom: 0.5rem; }
+  #drop-zone .sub { font-size: 13px; color: #aaa; margin-bottom: 1rem; }
+
+  button {
+    background: #fff; border: 1px solid #ccc; border-radius: 8px;
+    padding: 8px 20px; font-size: 14px; cursor: pointer; transition: background 0.15s;
+  }
+  button:hover { background: #f0f0f0; }
+  button:active { background: #e8e8e8; }
+
+  #result { display: none; }
+
+  #preview-wrap { text-align: center; margin-bottom: 1rem; }
+  #preview { max-width: 100%; max-height: 160px; border-radius: 8px; border: 1px solid #e0e0e0; }
+  #filename { font-size: 12px; color: #999; text-align: center; margin-bottom: 1.25rem; word-break: break-all; }
+
+  /* ±ボタン行 */
+  .metrics-row { display: flex; align-items: center; gap: 8px; margin-bottom: 1.25rem; }
+  .metric-card { flex: 1; background: #f0eeea; border-radius: 10px; padding: 0.875rem 0.5rem; text-align: center; }
+  .metric-card .label { font-size: 11px; color: #888; margin-bottom: 8px; }
+  .metric-card .controls { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .metric-card .value { font-size: 20px; font-weight: 500; color: #222; min-width: 56px; text-align: center; }
+  .metric-card .unit { font-size: 10px; color: #aaa; margin-top: 3px; }
+  .diff { font-size: 11px; margin-top: 4px; min-height: 14px; color: #999; }
+  .diff.changed { color: #e07830; font-weight: 500; }
+  .btn-pm {
+    width: 28px; height: 28px; border-radius: 50%; padding: 0; font-size: 17px;
+    line-height: 1; border: 1px solid #ccc; background: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .btn-pm:hover { background: #e8e8e8; }
+  .btn-pm:active { background: #d0d0d0; transform: scale(0.93); }
+
+  /* リンクボタン */
+  .link-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex-shrink: 0; }
+  .link-col .link-label { font-size: 9px; color: #bbb; text-align: center; line-height: 1.3; }
+  #btn-link {
+    width: 36px; height: 36px; border-radius: 50%; padding: 0;
+    border: 1.5px solid #ccc; background: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, border-color 0.15s; flex-shrink: 0;
+  }
+  #btn-link:hover { background: #f0f0f0; }
+  #btn-link.linked { border-color: #4a90e2; background: #eef6ff; }
+
+  /* 縦横比カード */
+  .ratio-card {
+    background: #fff; border: 1px solid #e0e0e0; border-radius: 12px;
+    padding: 1rem 1.5rem; text-align: center; margin-bottom: 0.75rem;
+  }
+  .ratio-card .ratio-label { font-size: 12px; color: #888; margin-bottom: 6px; }
+  .ratio-card .ratio-main { font-size: 30px; font-weight: 500; color: #222; margin-bottom: 4px; letter-spacing: 2px; }
+  .ratio-card .ratio-decimal { font-size: 13px; color: #aaa; margin-bottom: 4px; }
+  .ratio-card .ratio-known { display: none; font-size: 13px; color: #4a8f5c; font-weight: 500; }
+
+  #size-note { font-size: 12px; color: #aaa; text-align: center; margin-bottom: 1rem; min-height: 16px; }
+  #size-note.changed { color: #e07830; }
+
+  /* セクション区切り */
+  .section-title {
+    font-size: 12px; color: #888; margin: 1.5rem 0 0.75rem;
+    padding-bottom: 6px; border-bottom: 1px solid #e8e8e8;
+  }
+
+  /* 有名比率ボタン群 */
+  .preset-grid {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0.5rem;
+  }
+  .preset-btn {
+    padding: 5px 10px; font-size: 12px; border-radius: 20px;
+    border: 1px solid #ccc; background: #fff; cursor: pointer;
+    line-height: 1.4; transition: background 0.1s, border-color 0.1s;
+    white-space: nowrap;
+  }
+  .preset-btn:hover { background: #f0f0f0; }
+  .preset-btn.active { background: #eef6ff; border-color: #4a90e2; color: #1a5fa8; font-weight: 500; }
+  .preset-btn.near { background: #fff8ee; border-color: #e07830; color: #b85a10; }
+
+  /* カスタム入力 */
+  .custom-row {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 1rem;
+  }
+  .custom-row input {
+    width: 72px; padding: 7px 10px; font-size: 15px; font-weight: 500;
+    border: 1px solid #ccc; border-radius: 8px; text-align: center;
+    background: #fff; outline: none;
+  }
+  .custom-row input:focus { border-color: #4a90e2; }
+  .custom-row .sep { font-size: 18px; color: #bbb; font-weight: 300; }
+  .custom-row .custom-result { font-size: 13px; color: #666; flex: 1; }
+  .custom-row button { padding: 7px 14px; font-size: 13px; flex-shrink: 0; }
+
+  /* 一覧テーブル */
+  .table-wrap {
+    border-radius: 10px; border: 1px solid #e0e0e0; overflow: hidden; margin-bottom: 1.5rem;
+    max-height: 400px; overflow-y: auto;
+  }
+  #ratio-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #ratio-table thead tr { background: #f0eeea; position: sticky; top: 0; z-index: 1; }
+  #ratio-table th { padding: 7px 12px; font-weight: 500; color: #666; border-bottom: 1px solid #e0e0e0; text-align: right; }
+  #ratio-table th:first-child { text-align: center; }
+  #ratio-table td { padding: 6px 12px; border-bottom: 1px solid #f0eeea; text-align: right; color: #444; }
+  #ratio-table td:first-child { text-align: center; color: #999; font-size: 12px; }
+  #ratio-table tr:last-child td { border-bottom: none; }
+  #ratio-table tr.highlight-exact td { background: #eef6ff; color: #1a5fa8; font-weight: 500; }
+  #ratio-table tr.highlight-exact td:first-child { color: #4a90e2; }
+  #ratio-table tr.highlight-near td { background: #fff8ee; }
+  #ratio-table tr.highlight-near td:first-child { color: #e07830; }
+
+  .reset-wrap { display: flex; gap: 10px; justify-content: center; margin-top: 1rem; }
+
+  /* 比率いちらんセクション（画像なしでも使える） */
+  #ratio-section { margin-top: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🖼 画像ピクセル・縦横比チェッカー</h1>
+
+  <div id="drop-zone">
+    <span style="font-size:48px;color:#aaa;display:block;margin-bottom:0.75rem;">📂</span>
+    <p>ここに画像をドロップ</p>
+    <p class="sub">または</p>
+    <button onclick="document.getElementById('file-input').click()">ファイルを選択</button>
+    <input type="file" id="file-input" accept="image/*" style="display:none;">
+  </div>
+
+  <div id="result">
+    <div id="preview-wrap"><img id="preview" alt="プレビュー"></div>
+    <p id="filename"></p>
+
+    <div class="metrics-row">
+      <div class="metric-card">
+        <div class="label">↕ 縦</div>
+        <div class="controls">
+          <button class="btn-pm" onclick="adjust('h',-1)">−</button>
+          <div><div class="value" id="height-val">—</div><div class="unit">px</div></div>
+          <button class="btn-pm" onclick="adjust('h',+1)">+</button>
+        </div>
+        <div class="diff" id="height-diff"></div>
+      </div>
+      <div class="link-col">
+        <button id="btn-link" onclick="toggleLink()" title="縦横を連動する">
+          <svg id="icon-linked" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4a90e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          <svg id="icon-unlinked" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            <line x1="4" y1="4" x2="20" y2="20" stroke="#ccc"/>
+          </svg>
+        </button>
+        <div class="link-label" id="link-label">連動<br>OFF</div>
+      </div>
+      <div class="metric-card">
+        <div class="label">↔ 横</div>
+        <div class="controls">
+          <button class="btn-pm" onclick="adjust('w',-1)">−</button>
+          <div><div class="value" id="width-val">—</div><div class="unit">px</div></div>
+          <button class="btn-pm" onclick="adjust('w',+1)">+</button>
+        </div>
+        <div class="diff" id="width-diff"></div>
+      </div>
+    </div>
+
+    <div id="size-note"></div>
+
+    <div class="ratio-card">
+      <div class="ratio-label">縦横比</div>
+      <div class="ratio-main" id="ratio-simple">—</div>
+      <div class="ratio-decimal" id="ratio-decimal">—</div>
+      <div class="ratio-known" id="ratio-known"></div>
+    </div>
+
+    <div class="reset-wrap" style="margin-bottom:0;">
+      <button onclick="resetToOriginal()" id="btn-reset-orig" style="display:none;">元のサイズに戻す</button>
+      <button onclick="resetUI()">別の画像を選ぶ</button>
+    </div>
+  </div>
+
+  <!-- 比率一覧セクション（常に表示） -->
+  <div id="ratio-section">
+    <div class="section-title">📐 有名な縦横比から一覧を見る</div>
+
+    <div class="preset-grid" id="preset-grid"></div>
+
+    <div class="section-title" style="margin-top:1.25rem;">🔢 好きな数字2つで調べる</div>
+    <div class="custom-row">
+      <input type="number" id="custom-h" min="1" placeholder="縦" oninput="onCustomInput()">
+      <span class="sep">：</span>
+      <input type="number" id="custom-w" min="1" placeholder="横" oninput="onCustomInput()">
+      <span class="custom-result" id="custom-result"></span>
+      <button onclick="applyCustom()">一覧を見る</button>
+    </div>
+
+    <div id="slider-wrap" style="display:none; margin-bottom:1rem;">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span style="font-size:12px; color:#888; white-space:nowrap;">きざみ</span>
+        <input type="range" id="step-slider" min="1" max="10" value="1" step="1"
+          style="flex:1;" oninput="onStepSlider()">
+        <div style="min-width:64px; text-align:right;">
+          <span style="font-size:20px; font-weight:500; color:#222;" id="step-val">×1</span>
+          <span style="font-size:11px; color:#aaa; display:block; margin-top:1px;" id="step-range"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title" id="table-title" style="display:none;"></div>
+    <div class="table-wrap" id="table-wrap" style="display:none;">
+      <table id="ratio-table">
+        <thead>
+          <tr>
+            <th>倍率</th>
+            <th>縦 px</th>
+            <th>横 px</th>
+          </tr>
+        </thead>
+        <tbody id="ratio-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+  // 有名比率定義（h:w の順で表示、内部は w/h で保持）
+  const PRESETS = [
+    { label: '1:1', rh: 1, rw: 1, note: '正方形' },
+    { label: '3:4', rh: 3, rw: 4, note: 'テレビ・写真' },
+    { label: '4:3', rh: 4, rw: 3, note: '縦位置' },
+    { label: '2:3', rh: 2, rw: 3, note: '一眼レフ' },
+    { label: '3:2', rh: 3, rw: 2, note: '縦・はがき' },
+    { label: '9:16', rh: 9, rw: 16, note: 'ワイド' },
+    { label: '16:9', rh: 16, rw: 9, note: 'スマホ縦' },
+    { label: '9:21', rh: 9, rw: 21, note: '超ワイド' },
+    { label: '4:5', rh: 4, rw: 5, note: 'Instagram縦' },
+    { label: '5:4', rh: 5, rw: 4, note: '中判・印刷' },
+    { label: '5:7', rh: 5, rw: 7, note: '' },
+    { label: '7:5', rh: 7, rw: 5, note: '' },
+    { label: '黄金比', rh: 1, rw: 1.618, note: 'φ≈1:1.618', approx: true, baseH: 5, baseW: 8 },
+    { label: '白銀比', rh: 1, rw: 1.414, note: '1:√2、A4と同じ', approx: true, baseH: 5, baseW: 7 },
+    { label: '青銅比', rh: 1, rw: 3.303, note: '≈1:3.303', approx: true, baseH: 3, baseW: 10 },
+  ];
+
+  let origW = 0, origH = 0, curW = 0, curH = 0;
+  let linked = false;
+  let activePresetIdx = null;
+  let tableBaseH = 0, tableBaseW = 0, tableName = '';
+
+  // プリセットボタン生成
+  function buildPresetButtons() {
+    const grid = document.getElementById('preset-grid');
+    PRESETS.forEach((p, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn';
+      btn.innerHTML = '<strong>' + p.label + '</strong>' + (p.note ? '<br><span style="font-size:10px;color:#aaa;">' + p.note + '</span>' : '');
+      btn.style.textAlign = 'center';
+      btn.dataset.idx = i;
+      btn.onclick = () => selectPreset(i);
+      grid.appendChild(btn);
+    });
+  }
+
+  function selectPreset(idx) {
+    activePresetIdx = idx;
+    document.querySelectorAll('.preset-btn').forEach((b, i) => {
+      b.classList.toggle('active', i === idx);
+    });
+    const p = PRESETS[idx];
+    tableBaseH = p.baseH || p.rh;
+    tableBaseW = p.baseW || p.rw;
+    tableName = p.label + (p.note ? '（' + p.note + '）' : '');
+    showTable(tableBaseH, tableBaseW, tableName, p.approx || false);
+  }
+
+  // カスタム入力
+  function onCustomInput() {
+    const h = parseInt(document.getElementById('custom-h').value);
+    const w = parseInt(document.getElementById('custom-w').value);
+    const el = document.getElementById('custom-result');
+    if (h > 0 && w > 0) {
+      const g = gcd(h, w);
+      const rh = h / g, rw = w / g;
+      el.textContent = '→ ' + rh + ':' + rw;
+      el.style.color = '#4a8f5c';
+    } else {
+      el.textContent = '';
+    }
+  }
+
+  function applyCustom() {
+    const h = parseInt(document.getElementById('custom-h').value);
+    const w = parseInt(document.getElementById('custom-w').value);
+    if (!h || !w || h < 1 || w < 1) return;
+    const g = gcd(h, w);
+    const rh = h / g, rw = w / g;
+    // プリセット選択解除
+    activePresetIdx = null;
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    tableBaseH = rh;
+    tableBaseW = rw;
+    tableName = rh + ':' + rw + '（カスタム）';
+    showTable(rh, rw, tableName, false);
+  }
+
+  // テーブル表示
+  let currentStep = 1;
+
+  function onStepSlider() {
+    currentStep = parseInt(document.getElementById('step-slider').value);
+    document.getElementById('step-val').textContent = '×' + currentStep;
+    if (tableBaseH > 0) showTable(tableBaseH, tableBaseW, tableName, PRESETS[activePresetIdx]?.approx || false);
+  }
+
+  function showTable(baseH, baseW, name, isApprox) {
+    const tbody = document.getElementById('ratio-tbody');
+    tbody.innerHTML = '';
+
+    const rows = 100;
+    const maxMult = currentStep * rows;
+
+    const titleEl = document.getElementById('table-title');
+    titleEl.textContent = '📋 ' + name + '　きざみ×' + currentStep + '（×' + currentStep + ' 〜 ×' + maxMult + '）';
+    titleEl.style.display = 'block';
+    document.getElementById('table-wrap').style.display = 'block';
+    document.getElementById('slider-wrap').style.display = 'block';
+
+    // きざみ範囲表示
+    document.getElementById('step-range').textContent = '〜×' + maxMult;
+
+    for (let i = 1; i <= rows; i++) {
+      const n = i * currentStep;
+      const h = isApprox ? Math.round(baseH * n) : baseH * n;
+      const w = isApprox ? Math.round(baseW * n) : baseW * n;
+
+      const tr = document.createElement('tr');
+
+      const isExact = (curH > 0 && curW > 0) && h === curH && w === curW;
+      const isNear = !isExact && (curH > 0 && curW > 0) &&
+                     Math.abs(h - curH) <= 2 && Math.abs(w - curW) <= 2;
+
+      if (isExact) tr.className = 'highlight-exact';
+      else if (isNear) tr.className = 'highlight-near';
+
+      tr.innerHTML =
+        '<td>×' + n + '</td>' +
+        '<td>' + h.toLocaleString() + '</td>' +
+        '<td>' + w.toLocaleString() + '</td>';
+      tbody.appendChild(tr);
+    }
+
+    const highlighted = tbody.querySelector('.highlight-exact, .highlight-near');
+    if (highlighted) {
+      setTimeout(() => highlighted.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+    }
+  }
+
+  // 画像サイズ変更時にプリセット近似チェック
+  function updatePresetHighlight() {
+    if (curH <= 0 || curW <= 0) return;
+    const imgRatio = curH / curW;
+
+    let nearestIdx = null;
+    let nearestDiff = Infinity;
+
+    PRESETS.forEach((p, i) => {
+      const pRatio = p.rh / p.rw;
+      const diff = Math.abs(imgRatio - pRatio);
+      if (diff < nearestDiff) {
+        nearestDiff = diff;
+        nearestIdx = i;
+      }
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((b, i) => {
+      if (activePresetIdx !== null) {
+        // 手動選択中はactiveのみ
+        b.classList.toggle('active', i === activePresetIdx);
+        b.classList.remove('near');
+      } else {
+        b.classList.remove('active');
+        // 差が5%以内なら near ハイライト
+        const p = PRESETS[i];
+        const pRatio = p.rh / p.rw;
+        const diff = Math.abs(imgRatio - pRatio) / pRatio;
+        b.classList.toggle('near', diff < 0.05);
+      }
+    });
+
+    // テーブルが表示中ならハイライト更新
+    if (tableBaseH > 0) showTable(tableBaseH, tableBaseW, tableName, PRESETS[activePresetIdx]?.approx || false);
+  }
+
+  // ±ボタン
+  function toggleLink() {
+    linked = !linked;
+    document.getElementById('btn-link').classList.toggle('linked', linked);
+    document.getElementById('icon-linked').style.display = linked ? 'block' : 'none';
+    document.getElementById('icon-unlinked').style.display = linked ? 'none' : 'block';
+    document.getElementById('link-label').innerHTML = linked ? '連動<br>ON' : '連動<br>OFF';
+    document.getElementById('link-label').style.color = linked ? '#4a90e2' : '#bbb';
+  }
+
+  function adjust(axis, delta) {
+    if (linked) {
+      const ratio = origW / origH;
+      if (axis === 'w') { curW = Math.max(1, curW + delta); curH = Math.max(1, Math.round(curW / ratio)); }
+      else              { curH = Math.max(1, curH + delta); curW = Math.max(1, Math.round(curH * ratio)); }
+    } else {
+      if (axis === 'w') curW = Math.max(1, curW + delta);
+      else curH = Math.max(1, curH + delta);
+    }
+    updateDisplay();
+  }
+
+  function updateDisplay() {
+    const g = gcd(curW, curH);
+    const rw = curW / g, rh = curH / g;
+
+    document.getElementById('width-val').textContent = curW.toLocaleString();
+    document.getElementById('height-val').textContent = curH.toLocaleString();
+    document.getElementById('ratio-simple').textContent = rh + ' : ' + rw;
+    document.getElementById('ratio-decimal').textContent = (curH / curW).toFixed(4) + '（小数）';
+
+    // knownRatios チェック
+    const knownEl = document.getElementById('ratio-known');
+    const found = PRESETS.find(p => !p.approx && p.rh === rh && p.rw === rw);
+    if (found) { knownEl.textContent = '✓ ' + found.label + (found.note ? '（' + found.note + '）' : ''); knownEl.style.display = 'block'; }
+    else knownEl.style.display = 'none';
+
+    const dw = curW - origW, dh = curH - origH;
+    const wDiffEl = document.getElementById('width-diff');
+    const hDiffEl = document.getElementById('height-diff');
+    wDiffEl.textContent = dw !== 0 ? (dw > 0 ? '+' : '') + dw + ' px' : '';
+    wDiffEl.className = 'diff' + (dw !== 0 ? ' changed' : '');
+    hDiffEl.textContent = dh !== 0 ? (dh > 0 ? '+' : '') + dh + ' px' : '';
+    hDiffEl.className = 'diff' + (dh !== 0 ? ' changed' : '');
+
+    const noteEl = document.getElementById('size-note');
+    const btnReset = document.getElementById('btn-reset-orig');
+    if (dw !== 0 || dh !== 0) {
+      noteEl.textContent = '元のサイズ: ' + origW + ' × ' + origH + ' px';
+      noteEl.className = 'changed';
+      btnReset.style.display = 'inline-block';
+    } else {
+      noteEl.textContent = ''; noteEl.className = ''; btnReset.style.display = 'none';
+    }
+
+    updatePresetHighlight();
+  }
+
+  function resetToOriginal() { curW = origW; curH = origH; updateDisplay(); }
+
+  function processImage(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      origW = curW = img.naturalWidth;
+      origH = curH = img.naturalHeight;
+      document.getElementById('preview').src = url;
+      document.getElementById('filename').textContent = file.name + '　(' + (file.size / 1024).toFixed(1) + ' KB)';
+      document.getElementById('width-diff').textContent = '';
+      document.getElementById('height-diff').textContent = '';
+      document.getElementById('size-note').textContent = '';
+      document.getElementById('btn-reset-orig').style.display = 'none';
+      linked = false;
+      document.getElementById('btn-link').classList.remove('linked');
+      document.getElementById('icon-linked').style.display = 'none';
+      document.getElementById('icon-unlinked').style.display = 'block';
+      document.getElementById('link-label').innerHTML = '連動<br>OFF';
+      document.getElementById('link-label').style.color = '#bbb';
+
+      updateDisplay();
+      document.getElementById('drop-zone').style.display = 'none';
+      document.getElementById('result').style.display = 'block';
+      URL.revokeObjectURL(url);
+
+      // 画像よみこみ時、いちばん近いプリセットを自動選択して一覧表示
+      const imgRatio = curH / curW;
+      let nearestIdx = 0, nearestDiff = Infinity;
+      PRESETS.forEach((p, i) => {
+        const diff = Math.abs(imgRatio - p.rh / p.rw);
+        if (diff < nearestDiff) { nearestDiff = diff; nearestIdx = i; }
+      });
+      selectPreset(nearestIdx);
+    };
+    img.src = url;
+  }
+
+  function resetUI() {
+    document.getElementById('drop-zone').style.display = 'block';
+    document.getElementById('result').style.display = 'none';
+    document.getElementById('file-input').value = '';
+    curW = curH = 0;
+    updatePresetHighlight();
+  }
+
+  // 初期化
+  buildPresetButtons();
+
+  document.getElementById('file-input').addEventListener('change', e => {
+    if (e.target.files[0]) processImage(e.target.files[0]);
+  });
+  const dz = document.getElementById('drop-zone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) processImage(file);
+  });
+</script>
+</body>
+</html>
