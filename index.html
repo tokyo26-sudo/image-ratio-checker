@@ -301,7 +301,7 @@
     tableBaseH = p.baseH || p.rh;
     tableBaseW = p.baseW || p.rw;
     tableName = p.label + (p.note ? '（' + p.note + '）' : '');
-    showTable(tableBaseH, tableBaseW, tableName, p.approx || false);
+    showTable(tableBaseH, tableBaseW, tableName, p.approx || false, true);
   }
 
   // カスタム入力
@@ -331,7 +331,7 @@
     tableBaseH = rh;
     tableBaseW = rw;
     tableName = rh + ':' + rw + '（カスタム）';
-    showTable(rh, rw, tableName, false);
+    showTable(rh, rw, tableName, false, true);
   }
 
   // テーブル表示
@@ -343,20 +343,24 @@
     if (tableBaseH > 0) showTable(tableBaseH, tableBaseW, tableName, PRESETS[activePresetIdx]?.approx || false);
   }
 
-  function showTable(baseH, baseW, name, isApprox) {
+  function showTable(baseH, baseW, name, isApprox, doScroll = false) {
     const tbody = document.getElementById('ratio-tbody');
     tbody.innerHTML = '';
 
     const rows = 100;
     const maxMult = currentStep * rows;
 
+    // 小数表示
+    const decimal = (baseH / baseW).toFixed(6).replace(/\.?0+$/, '');
+
     const titleEl = document.getElementById('table-title');
-    titleEl.textContent = '📋 ' + name + '　きざみ×' + currentStep + '（×' + currentStep + ' 〜 ×' + maxMult + '）';
+    titleEl.innerHTML = '📋 ' + name +
+      ' <span style="font-size:12px;color:#aaa;font-weight:400;">= ' + decimal + '</span>' +
+      '　<span style="font-size:12px;color:#aaa;font-weight:400;">きざみ×' + currentStep + '（〜×' + maxMult + '）</span>';
     titleEl.style.display = 'block';
     document.getElementById('table-wrap').style.display = 'block';
     document.getElementById('slider-wrap').style.display = 'block';
 
-    // きざみ範囲表示
     document.getElementById('step-range').textContent = '〜×' + maxMult;
 
     for (let i = 1; i <= rows; i++) {
@@ -380,9 +384,12 @@
       tbody.appendChild(tr);
     }
 
-    const highlighted = tbody.querySelector('.highlight-exact, .highlight-near');
-    if (highlighted) {
-      setTimeout(() => highlighted.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+    // スクロールは明示的に許可したときだけ
+    if (doScroll) {
+      const highlighted = tbody.querySelector('.highlight-exact, .highlight-near');
+      if (highlighted) {
+        setTimeout(() => highlighted.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+      }
     }
   }
 
